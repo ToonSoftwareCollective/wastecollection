@@ -1,3 +1,17 @@
+5.5.2
+- version check now only runs on its own signal (was triggered by every signal because of "=" instead of "==")
+- first start without a settings file no longer stops the app; default provider is now 1 (the bundled script)
+- version compare fixed (1.0.5 was seen as newer than 1.1.0)
+- downloaded plugin is checked before it overwrites the installed one
+- dates file is normalised and sorted before reading, so one odd line cannot shift all following dates
+- icon hour 0 is kept after a restart; timers are correct on DST change days
+- extra dates / icon labels: status checked, invalid iconLabels.txt no longer throws, delete buttons really clear the setting
+- no broken icon for "reinigen container" and "onbekend", "-" instead of "undefined" in the list
+- ICS file is now a valid calendar (VCALENDAR, END:VEVENT, UID, DTSTAMP) and follows the setting for provider 0
+- bundled mijnafvalwijzer plugin 1.0.6: based on online 1.0.5, no endless loop when the page layout changes,
+  day padded to two digits, existing dates kept when nothing could be read, zipcode/housenr URL-encoded
+- dates screen scrolls, typos fixed, help text lists !, # and z
+
 5.5
 - simplified integration with the Thermostat panel to show icons.
   icons in the thermostat panel are now updated in real time with the app itself

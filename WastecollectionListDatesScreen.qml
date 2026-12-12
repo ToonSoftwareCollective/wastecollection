@@ -33,7 +33,7 @@ Screen {
 	            id: flickArea
 	             anchors.fill: parent
 	             contentWidth: backgroundRect.width / 2;
-			contentHeight: backgroundRect.height
+			contentHeight: Math.max(backgroundRect.height, forecastText.paintedHeight)
 	             flickableDirection: Flickable.VerticalFlick
 	             clip: true
 

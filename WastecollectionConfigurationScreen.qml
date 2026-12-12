@@ -42,7 +42,7 @@ Screen {
 
 	function performVersionCheck(appName, appArguments) {
 
-		if ((appName == "wastecollection") || (appArguments = "perform javascript version check")) {
+		if ((appName == "wastecollection") && (appArguments == "perform javascript version check")) {
 			checkforUpdates("DoNotUpdateYet");
 		}
 	}
@@ -68,14 +68,20 @@ Screen {
 			http.onreadystatechange=function() {
 				if (http.readyState === 4){
 					if (http.status === 200 || http.status === 300  || http.status === 302) {
+						try {
+							availableProviders = JSON.parse(http.responseText)
+						} catch (e) {
+							console.log("wastecollection: plugin_index.json is not valid JSON");
+							return;
+						}
 						providersNameArray= [];
 						providersDataArray= [];
 						providersInfoArray= [];
 						providersIdArray= [];
 						providersListText = "";
-						availableProviders = JSON.parse(http.responseText)
 						var tmpArray = availableProviders.plugins
-						for (var i in tmpArray){
+						activeProviderIndex = -1;
+						for (var i = 0; i < tmpArray.length; i++){
 							providersNameArray[i] = tmpArray[i].friendlyName
 							providersInfoArray[i] = tmpArray[i].info
 							providersIdArray[i] = tmpArray[i].provider
@@ -86,6 +92,10 @@ Screen {
 
 							// enable applicable data entry fields
 
+						if (activeProviderIndex < 0) {	// installed plugin not in the index
+							infoProvider.text = "Actieve plugin " + activeProvider + " niet gevonden in de lijst";
+							return;
+						}
 						infoProvider.text =  "Actieve plugin: " + providersInfoArray[activeProviderIndex];
 						enableZipcode = (providersDataArray[activeProviderIndex].indexOf("zipcode") > -1);
 						enableHouseNr = (providersDataArray[activeProviderIndex].indexOf("housenr") > -1);
@@ -130,19 +140,7 @@ Screen {
 
 						// compare versions
 
-					scriptUpdateAvailable = false
-					var activeVersionArray = activeScriptVersion.split(".")
-					var onlineVersionArray = onlineScriptVersion.split(".")
-
-					if (parseInt(onlineVersionArray[0]) > parseInt(activeVersionArray[0])) {
-						scriptUpdateAvailable = true
-					}
-					if (!scriptUpdateAvailable && (parseInt(onlineVersionArray[1]) > parseInt(activeVersionArray[1]))) {
-						scriptUpdateAvailable = true
-					}
-					if (!scriptUpdateAvailable && (parseInt(onlineVersionArray[2]) > parseInt(activeVersionArray[2]))) {
-						scriptUpdateAvailable = true
-					}
+					scriptUpdateAvailable = isNewerVersion(onlineScriptVersion, activeScriptVersion)
 					if (scriptUpdateAvailable && (action == "update") ) updateProviderScript();
 					app.scriptUpdateAvailable = scriptUpdateAvailable; 
 				}
@@ -151,6 +149,27 @@ Screen {
 		http.open("GET", pluginUrl + "wastecollectionProvider_" + activeProvider + ".js"  , true)
 		http.send()
 
+	}
+
+	// true when version "a" (x.y.z) is higher than version "b"; compares the next part only when the previous parts are equal
+	function isNewerVersion(a, b) {
+		var aParts = a.split(".");
+		var bParts = b.split(".");
+		for (var n = 0; n < 3; n++) {
+			var aNum = parseInt(aParts[n]);
+			var bNum = parseInt(bParts[n]);
+			if (isNaN(aNum)) aNum = 0;
+			if (isNaN(bNum)) bNum = 0;
+			if (aNum > bNum) return true;
+			if (aNum < bNum) return false;
+		}
+		return false;
+	}
+
+	// basic check of a downloaded plugin before it overwrites the installed one
+	function isValidProviderScript(script) {
+		// only check the tags exist: some online plugins carry a wrong provider number in their header (e.g. 53)
+		return (script.indexOf("<provider>") > -1) && (script.indexOf("<version>") > -1) && (script.indexOf("function readCalendar") > -1);
 	}
 
 	function updateProviderScript(){
@@ -168,6 +187,10 @@ Screen {
 			http.onreadystatechange=function() {
 				if (http.readyState === 4){
 					if (http.status === 200) {
+						if (!isValidProviderScript(http.responseText)) {
+							qdialog.showDialog(qdialog.SizeLarge, "Afvalkalender", "De gedownloade plugin voor " + providersNameArray[activeProviderIndex] + " is ongeldig en is niet geinstalleerd.", "Sluiten");
+							return;
+						}
 				   		var doc2 = new XMLHttpRequest();
 						doc2.onreadystatechange=function() {
 							if (doc2.readyState === 4){
@@ -300,7 +323,7 @@ Screen {
 			if (found)
 				return null;
 			else
-				return {title: "Onbekende provider", content: "Kies uit onderstaaande providers:\n" + providersListText};
+				return {title: "Onbekende provider", content: "Kies uit onderstaande providers:\n" + providersListText};
 		}
 		return null;
 	}
@@ -328,7 +351,7 @@ Screen {
 	onCustomButtonClicked: {
 		app.saveWasteSettingsJson();
 		if (activeProvider !== app.wasteCollector) {
-			updateProviderScript("updateAndRestart");
+			updateProviderScript();
 		} else {
 			checkforUpdates("update");
 		}
@@ -356,7 +379,7 @@ Screen {
 		}
 
 		onClicked: {
-			qnumKeyboard.open("Selekteer afvalverwerker", wasteCollectorLabel.inputText, app.wasteCollector, 1 , saveWasteCollector, validateAfvalverwerker);
+			qnumKeyboard.open("Selecteer afvalverwerker", wasteCollectorLabel.inputText, app.wasteCollector, 1 , saveWasteCollector, validateAfvalverwerker);
 			qnumKeyboard.maxTextLength = 2;
 			qnumKeyboard.state = "num_integer_clear_backspace";
 		}
@@ -495,7 +518,7 @@ Screen {
 		anchors.left: btnHelpCustomIcons.left
 		anchors.bottom: wasteIconHourLabel.bottom
 		onClicked: {
-			qdialog.showDialog(qdialog.SizeLarge, "Disply icon vanaf .. uur", "Voer het uur in vanaf wanneer je het afval-icoon wilt zien op de dag voorafgaand aan de ophaaldag.\n" +
+			qdialog.showDialog(qdialog.SizeLarge, "Display icon vanaf .. uur", "Voer het uur in vanaf wanneer je het afval-icoon wilt zien op de dag voorafgaand aan de ophaaldag.\n" +
 					"Standaard waarde is 18, toont icons vanaf 6 uur 's avonds.\nWijzigingen worden pas actief op het vorige tijdstip voor icoon wissel " , "Sluiten");
 		}
 	}
@@ -679,7 +702,9 @@ Screen {
 
 		topClickMargin: 3
 		onClicked: {
-			saveWasteExtraDates(" ");
+			app.wasteExtraDatesURL = "";
+			wasteExtraDatesLabel.inputText = "";
+			showDialogWasteCollection();
 		}
 	}
 
@@ -705,7 +730,10 @@ Screen {
 					"6 = Puin\n"+
 					"7 = KGA, klein chemisch afval\n"+
 					"8 = Grofvuil\n"+
-					"9 = Kunstoffen\n\n"+
+					"9 = Kunststoffen\n"+
+					"! = BEST tas\n"+
+					"# = Kerstboom\n"+
+					"z = Reinigen container\n\n"+
 					"of A t/m Z voor custom categorieen", "Sluiten");
 		}
 	}
@@ -713,7 +741,7 @@ Screen {
 	EditTextLabel4421 {
 		id: wasteExtraIconsLabel
 		width: isNxt ? 850 : 680
-		leftText : "Lokatie extra icons:"
+		leftText : "Locatie extra icons:"
 		leftTextAvailableWidth: isNxt ? 287 : 230
 		height: isNxt ? 44 : 35
 		anchors {
@@ -739,7 +767,9 @@ Screen {
 
 		topClickMargin: 3
 		onClicked: {
-			saveWasteExtraIcons(" ");
+			app.wasteExtraIconsURL = "";
+			wasteExtraIconsLabel.inputText = "";
+			showDialogWasteCollection();
 		}
 	}
 	StandardButton {
@@ -755,7 +785,7 @@ Screen {
 					"De filenamen van de icons moeten zijn X.png waarin X = A t/m Z\n"+
 					"Dezelfde folder moet ook een bestand bevatten wat heet iconLabels.txt met daarin (voorbeeld):\n" +
 					"{\"A\": \"Feestje 1\", \"B\": \"Verjaardag\", \"C\" : \"Dierentuin\"}\n"+
-					"De lettercodes komen evereen met de custom icons in de datum file." , "Sluiten");
+					"De lettercodes komen overeen met de custom icons in de datum file." , "Sluiten");
 		}
 	}
 

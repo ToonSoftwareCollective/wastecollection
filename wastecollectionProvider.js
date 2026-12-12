@@ -1,4 +1,4 @@
-//<provider>1</provider><version>1.0.1</version><parms>"zipcode,housenr"</parms>
+//<provider>1</provider><version>1.0.6</version><parms>"zipcode,housenr"</parms>
 //mijnafvalwijzer,nl (also used for provider 13, 22 and 31)
 
 	function readCalendar(wasteZipcode, wasteHouseNr, extraDates, enableCreateICS, wasteICSId, wasteStreet, wasteStreetName, wasteCity, wasteFullICSUrl) {
@@ -16,6 +16,7 @@
 		var mijnAfvalwijzerDates = [];
 		var wasteDateYMD = "";
 		var wasteYear = "";
+		var lastMonth = "00";
 
 		var xmlhttp = new XMLHttpRequest();
 		xmlhttp.onreadystatechange=function() {
@@ -30,10 +31,13 @@
 					wasteYear = aNode.substring(i + 5,j);
 
 					i = aNode.indexOf("#waste-", i);
+					if (i < 0) {	// page layout changed, keep the current dates file
+						return;
+					}
 					aNode = aNode.slice(i);
 					i = 0;
 
-					endList = aNode.indexOf("section");  //stop here
+					endList = aNode.indexOf("month-sections");  //stop here
 
 					if ( i < endList) {
 						while (i < endList) {
@@ -47,10 +51,13 @@
 							resultDates =  aNode.substring(k + 1, l).split(" ");
 	
 							if (resultDates.length == 4) {
-								wasteDateYMD = resultDates[3] + "-" + decodeMonth(resultDates[2]) + "-" + resultDates[1];
+								wasteDateYMD = resultDates[3] + "-" + decodeMonth(resultDates[2]) + "-" + padDay(resultDates[1]);
+								wasteYear = resultDates[3];
 							} else {
-								wasteDateYMD = wasteYear + "-" + decodeMonth(resultDates[2]) + "-" + resultDates[1];
+								if (decodeMonth(resultDates[2]) < lastMonth) wasteYear = "" + (parseInt(wasteYear) + 1);	// list is chronological: month going back means next year
+								wasteDateYMD = wasteYear + "-" + decodeMonth(resultDates[2]) + "-" + padDay(resultDates[1]);
 							}
+							lastMonth = decodeMonth(resultDates[2]);
 
 							if ((wasteCodeHTML == "rest- & gft-afval") || (wasteCodeHTML == "rest-gft") || (wasteCodeHTML == "restafval & gft") || (wasteCodeHTML == "restgft")) {   //split rest & gft in two dates
 								wasteType = wasteTypeMijnafvalwijzer("restafval");
@@ -73,9 +80,11 @@
 							}
 
 							i = aNode.indexOf("#waste-", l);
+							if (i < 0) break;	// no more entries, prevents an endless loop
 						}
 					}
 
+					if (mijnAfvalwijzerDates.length == 0) return;	// nothing parsed, keep the current dates file
 					var tmp = sortArray2(mijnAfvalwijzerDates , extraDates);
 					for (i = 0; i < tmp.length; i++) {
 						wasteDatesString = wasteDatesString + tmp[i] + "\n";
@@ -84,8 +93,13 @@
 				}
 			}
 		}
-		xmlhttp.open("GET", "https://www.mijnafvalwijzer.nl/nl/" + wasteZipcode + "/" + wasteHouseNr, true);
+		xmlhttp.open("GET", "https://www.mijnafvalwijzer.nl/nl/" + encodeURIComponent(wasteZipcode) + "/" + encodeURIComponent(wasteHouseNr), true);
 		xmlhttp.send();
+	}
+
+	function padDay(day) {
+		day = ("" + day).trim();
+		return (day.length < 2) ? "0" + day : day;
 	}
 
 	function decodeMonth(month) {
@@ -119,18 +133,21 @@
 				case "gft+e(tensresten)": return 3;
 				case "opk": return 2;
 				case "pmd": return 1;
+				case "milieubus": return 1;
 				case "gft ": return 3;
 				case "groente, fruit en tuinafval": return 3;
 				case "pbd": return 2;
 				case "restafval": return 0;
 				case "takken": return 4;
-				case "kerstbomen": return 4;
+				case "kerstbomen": return "#";
 				case "papier & karton": return 2;
 				case "papier en karton": return 2;
+				case "papiercont": return 2;
 				case "textiel": return 5;
 				case "plastic verpakking & drankkartons": return 1;
 				case "plastic, metalen en drankkartons": return 1;
 				case "plastic": return 1;
+				case "keukenafval": return 7;
 				case "grofvuil (op afroep)": return 8;
 				case "snoeihout (op afroep)": return 4;
 				case "reinigen containers": return "z";
@@ -162,21 +179,31 @@
 		// create ICS file for use in the calendar app when requested
 
 		if (enableCreateICS) {
-			var outputICS = "";
+			var now = new Date();
+			var stamp = now.getUTCFullYear() + pad2(now.getUTCMonth() + 1) + pad2(now.getUTCDate()) + "T" + pad2(now.getUTCHours()) + pad2(now.getUTCMinutes()) + pad2(now.getUTCSeconds()) + "Z";
+			var outputICS = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Toon//wastecollection//NL\r\nCALSCALE:GREGORIAN\r\n";
 			var tmpICS = wasteDatesString.split("\n");
 
 			for (var i = 0; i < tmpICS.length; i++) {
 				if (tmpICS[i].length > 10) { 
+					var icsDate = tmpICS[i].substring(0,4) + tmpICS[i].substring(5,7) + tmpICS[i].substring(8,10);
 					outputICS = outputICS + "BEGIN:VEVENT\r\n";
-					outputICS = outputICS + "DTSTART;VALUE=DATE:" + tmpICS[i].substring(0,4) + tmpICS[i].substring(5,7) + tmpICS[i].substring(8,10) + "\r\n";
+					outputICS = outputICS + "UID:waste-" + icsDate + "-" + i + "@toon\r\n";
+					outputICS = outputICS + "DTSTAMP:" + stamp + "\r\n";
+					outputICS = outputICS + "DTSTART;VALUE=DATE:" + icsDate + "\r\n";
 					outputICS = outputICS + "SUMMARY:" + wasteTypeFriendlyName(tmpICS[i].substring(11,12)) + "\r\n";
-					outputICS = outputICS + "BEGIN:VEVENT\r\n";
+					outputICS = outputICS + "END:VEVENT\r\n";
 				}
 			}
+			outputICS = outputICS + "END:VCALENDAR\r\n";
    			var doc3 = new XMLHttpRequest();
    			doc3.open("PUT", "file:///var/volatile/tmp/wasteDates.ics");
    			doc3.send(outputICS);
 
 		}
+	}
+
+	function pad2(n) {
+		return (n < 10) ? "0" + n : "" + n;
 	}
 

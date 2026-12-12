@@ -10,7 +10,7 @@ import "wastecollectionProvider.js" as WastecollectionProviderJS
 App {
 	id: wastecollectionApp
 
-	property string wasteCollector : "10"
+	property string wasteCollector : "1"
 			//possible values for now: 	1: "mijnafvalwijzer.nl"
 			//				2: "deafvalapp.nl"
 			//				3: "prezero.nl"
@@ -56,9 +56,9 @@ App {
 			//				43 : ACV groep Veenedaal e.o.
 			//				0: "overig (handmatig)"
 			//		
-	property string wasteZipcode : "72030"	// or PC variable for iok.be / limburg.net
-	property string wasteHouseNr : "2"
-	property string wasteStreet : "223"
+	property string wasteZipcode : ""	// or PC variable for iok.be / limburg.net
+	property string wasteHouseNr : ""
+	property string wasteStreet : ""
 	property string wasteCity : ""
 	property string wasteStreetName : ""
 	property string wasteICSId: "0"
@@ -120,7 +120,7 @@ App {
 		'ThermostaatIcon' : "Yes",
 		'TrayIcon' : "No",
 		'CreateICS' : "No",
-		'wasteFullICSUrl' : "https://"
+		'ICSUrl' : "https://"
 	}
 
 	FileIO {
@@ -198,13 +198,14 @@ App {
 
 		var newArray = [];
 		var newEntry = "";
+		if (!wasteExtraDatesURL || wasteExtraDatesURL.trim() == "") return;	// no extra dates configured
 		var doc2 = new XMLHttpRequest();
 		doc2.onreadystatechange = function() {
 			if (doc2.readyState == XMLHttpRequest.DONE) {
-				if (doc2.responseText.length > 2) {
+				if ((doc2.status == 200 || doc2.status == 0) && doc2.responseText.length > 2) {	// status 0 = local file
 					var dateEntries = doc2.responseText.split("\n");
 					for (var i = 0; i < dateEntries.length; i++) {
-						newEntry = dateEntries[i]
+						newEntry = dateEntries[i].trim();
 						if (newEntry.length > 5) {
 							newEntry = newEntry + "------------";
 							newEntry = newEntry.substring(0,12);
@@ -218,12 +219,12 @@ App {
 						for (i = 0; i < tmp.length; i++) {
 							wasteDatesString = wasteDatesString + tmp[i] + "\n";
 						}
-						WastecollectionProviderJS.writeWasteDates(wasteDatesString, []);
+						WastecollectionProviderJS.writeWasteDates(wasteDatesString, enableCreateICS);
 					}
 				}
  			}
 		}  
-		doc2.open("GET", wasteExtraDatesURL, true);
+		doc2.open("GET", wasteExtraDatesURL.trim(), true);
 		doc2.send();
 	}
 
@@ -231,7 +232,11 @@ App {
 
 		// read userSettings
 
-		wasteSettingsJson = JSON.parse(userSettingsFile.read());		
+		try {
+			wasteSettingsJson = JSON.parse(userSettingsFile.read());
+		} catch (e) {
+			wasteSettingsJson = {};	// first start: no (valid) settings file yet, use the defaults
+		}
 		if (wasteSettingsJson ['Huisnummer']) wasteHouseNr = wasteSettingsJson ['Huisnummer'];
 		if (wasteSettingsJson ['Straatnummer']) wasteStreet = wasteSettingsJson ['Straatnummer'];
 		if (wasteSettingsJson ['Postcode']) wasteZipcode = wasteSettingsJson ['Postcode'];
@@ -239,7 +244,7 @@ App {
 		if (wasteSettingsJson ['Afvalverwerker']) wasteCollector = wasteSettingsJson ['Afvalverwerker'];
 		if (wasteSettingsJson ['ExtraDatumsFile']) wasteExtraDatesURL = wasteSettingsJson ['ExtraDatumsFile'];
 		if (wasteSettingsJson ['ExtraDatumsIconsFolder']) wasteExtraIconsURL = wasteSettingsJson ['ExtraDatumsIconsFolder'];
-		if (wasteSettingsJson ['DisplayIconVanafUur']) wasteIconHour = wasteSettingsJson ['DisplayIconVanafUur'];
+		if ((wasteSettingsJson ['DisplayIconVanafUur'] !== undefined) && (wasteSettingsJson ['DisplayIconVanafUur'] !== "") && !isNaN(parseInt(wasteSettingsJson ['DisplayIconVanafUur']))) wasteIconHour = parseInt(wasteSettingsJson ['DisplayIconVanafUur']);
 		if (wasteSettingsJson ['CreateICS']) enableCreateICS = (wasteSettingsJson ['CreateICS'] == "Yes");
 		if (wasteSettingsJson ['ThermostaatIcon']) enableThermostatMod = (wasteSettingsJson ['ThermostaatIcon'] == "Yes");
 		if (wasteSettingsJson ['CustomIcons']) wasteCustomIcons = (wasteSettingsJson ['CustomIcons'] == "Yes");
@@ -254,15 +259,23 @@ App {
 
 	function getExtraIconLabels() {
 	
+		if (!wasteExtraIconsURL || wasteExtraIconsURL.trim() == "") {	// no custom icons configured
+			iconLabelsJson = {};
+			return;
+		}
 		var doc2 = new XMLHttpRequest();
 		doc2.onreadystatechange = function() {
 			if (doc2.readyState == XMLHttpRequest.DONE) {
-				if (doc2.responseText.length > 4) {
-		   			iconLabelsJson = JSON.parse(doc2.responseText);
+				if ((doc2.status == 200 || doc2.status == 0) && doc2.responseText.length > 4) {	// status 0 = local file
+					try {
+			   			iconLabelsJson = JSON.parse(doc2.responseText);
+					} catch (e) {
+						console.log("wastecollection: iconLabels.txt is not valid JSON");
+					}
  				}
 			}
 		}  
-		doc2.open("GET", wasteExtraIconsURL + "iconLabels.txt", true);
+		doc2.open("GET", wasteExtraIconsURL.trim() + "iconLabels.txt", true);
 		doc2.send();
 	}
 
@@ -324,16 +337,6 @@ App {
 	}
 
 
-	function initWasteDates() {
-		
-		// add extra dates first
-		wasteDatesString = "";
-		for (var i = 0; i < extraDates.length; i++) {
-			wasteDatesString = wasteDatesString + extraDates[i] + "\n";
-		}
-		writeWasteDates(wasteDatesString, []);
-	}
-
 	// write icondata to tmp file to for use in Thermostat App (optional)
 
 	function writeWasteIconData() {
@@ -383,8 +386,8 @@ App {
 					return iconLabelsJson [wasteCode];
 				}
 			} catch (e) {
-				return "-";
 			}
+			return "-";
 		}
 	}
 
@@ -410,8 +413,11 @@ App {
 				case "#" : return wasteIconLocation + "kerstboomDim.png";
 				default: break;
 			}
-		} else {   //extra Icons
-			return wasteExtraIconsURL + wasteCode + ".png";
+		} else {
+			if ((wasteCode == "z") || (wasteCode == "?")) {	// no standard icon for these, only use a custom one when configured
+				return wasteCustomIcons ? wasteExtraIconsURL + wasteCode + ".png" : "";
+			}
+			return wasteExtraIconsURL + wasteCode + ".png";   //extra Icons
 		}
 	}
 
@@ -441,7 +447,7 @@ App {
 		var wastefile= new XMLHttpRequest();
 		wastefile.onreadystatechange = function() {
 			if (wastefile.readyState == XMLHttpRequest.DONE) {
-				var response = wastefile.responseText;
+				var response = normalizeWasteDates(wastefile.responseText);
 				for (i = 0; i < response.length/13; i++) {
 					fileWasteDate = response.slice(i*13,i*13+10);
 
@@ -529,24 +535,42 @@ App {
 		wastefile.send();
 	}
 
-	/// calculates miliseconds till next wasteIconHour from now
+	/// rewrites the dates file content to fixed records "YYYY-MM-DD,X\n" (13 chars) so one odd line cannot shift all following records
+	function normalizeWasteDates(text) {
+		var records = [];
+		var lines = text.split("\n");
+		for (var n = 0; n < lines.length; n++) {
+			var line = lines[n].trim();
+			var comma = line.indexOf(",");
+			if (comma < 0) continue;
+			var parts = line.substring(0, comma).split("-");
+			var code = line.substring(comma + 1, comma + 2);
+			if ((parts.length != 3) || (parts[0].length != 4) || (code == "")) continue;
+			if (parts[1].length < 2) parts[1] = "0" + parts[1];
+			if (parts[2].length < 2) parts[2] = "0" + parts[2];
+			if ((parts[1].length != 2) || (parts[2].length != 2)) continue;
+			records.push(parts[0] + "-" + parts[1] + "-" + parts[2] + "," + code);
+		}
+		records.sort();
+		return records.length > 0 ? records.join("\n") + "\n" : "";
+	}
+
+	/// calculates miliseconds till next wasteIconHour from now (local time, so correct on DST change days)
 	function getMSecTill6oclock() {
 		var now = new Date();
-		var nowUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours(), now.getMinutes(), now.getSeconds(),now.getMilliseconds());
 		var addaday = 0;
 		if (now.getHours() >= wasteIconHour) {
 			addaday = 1;
 		}
-		var sixOclock = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() + addaday, wasteIconHour, 0, 0, 0);
-		return sixOclock - nowUtc;
+		var sixOclock = new Date(now.getFullYear(), now.getMonth(), now.getDate() + addaday, wasteIconHour, 0, 0, 0);
+		return sixOclock.getTime() - now.getTime();
 	}
 
 	/// calculates miliseconds till 00:00:01 for update labels on the tile
 	function getMSecTill12oclock() {
 		var now = new Date();
-		var nowUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours(), now.getMinutes(), now.getSeconds(),now.getMilliseconds());
-		var twelveOclock = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 1, 0);
-		return twelveOclock - nowUtc;
+		var twelveOclock = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 1, 0);
+		return twelveOclock.getTime() - now.getTime();
 	}
 
 	function updateWasteIcon(reset) {

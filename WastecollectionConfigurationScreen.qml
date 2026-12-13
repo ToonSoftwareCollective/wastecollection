@@ -288,7 +288,7 @@ Screen {
 	function saveWasteExtraDates(text) {
 
 		if (text) {
-			app.wasteExtraDatesURL = text;
+			app.wasteExtraDatesURL = text.trim();
 			wasteExtraDatesLabel.inputText = app.wasteExtraDatesURL;
 			showDialogWasteCollection()
 		}
@@ -297,7 +297,7 @@ Screen {
 	function saveWasteExtraIcons(text) {
 
 		if (text) {
-			app.wasteExtraIconsURL = text;
+			app.wasteExtraIconsURL = text.trim();
 			wasteExtraIconsLabel.inputText = app.wasteExtraIconsURL;
 			showDialogWasteCollection();
 		}

@@ -242,8 +242,8 @@ App {
 		if (wasteSettingsJson ['Postcode']) wasteZipcode = wasteSettingsJson ['Postcode'];
 		if (wasteSettingsJson ['ICSnummer']) wasteICSId = wasteSettingsJson ['ICSnummer'];
 		if (wasteSettingsJson ['Afvalverwerker']) wasteCollector = wasteSettingsJson ['Afvalverwerker'];
-		if (wasteSettingsJson ['ExtraDatumsFile']) wasteExtraDatesURL = wasteSettingsJson ['ExtraDatumsFile'];
-		if (wasteSettingsJson ['ExtraDatumsIconsFolder']) wasteExtraIconsURL = wasteSettingsJson ['ExtraDatumsIconsFolder'];
+		if (wasteSettingsJson ['ExtraDatumsFile']) wasteExtraDatesURL = String(wasteSettingsJson ['ExtraDatumsFile']).trim();
+		if (wasteSettingsJson ['ExtraDatumsIconsFolder']) wasteExtraIconsURL = String(wasteSettingsJson ['ExtraDatumsIconsFolder']).trim();
 		if ((wasteSettingsJson ['DisplayIconVanafUur'] !== undefined) && (wasteSettingsJson ['DisplayIconVanafUur'] !== "") && !isNaN(parseInt(wasteSettingsJson ['DisplayIconVanafUur']))) wasteIconHour = parseInt(wasteSettingsJson ['DisplayIconVanafUur']);
 		if (wasteSettingsJson ['CreateICS']) enableCreateICS = (wasteSettingsJson ['CreateICS'] == "Yes");
 		if (wasteSettingsJson ['ThermostaatIcon']) enableThermostatMod = (wasteSettingsJson ['ThermostaatIcon'] == "Yes");

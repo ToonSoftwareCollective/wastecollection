@@ -1,3 +1,7 @@
+5.5.3
+- leading/trailing spaces are removed from the extra dates file and custom icons folder (on load and on save);
+  a leading space made every custom icon URL invalid, so no icon was shown
+
 5.5.2
 - version check now only runs on its own signal (was triggered by every signal because of "=" instead of "==")
 - first start without a settings file no longer stops the app; default provider is now 1 (the bundled script)

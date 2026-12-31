@@ -1,3 +1,9 @@
+5.6.0
+- new screen "Welke bakken heb je?" (button on the configuration screen): switch off the waste types you have no bin for.
+  They disappear from the tile, the icons (dim screen, thermostat) and the list of dates.
+  All types start on, also a new one in the calendar like 'Kerstboom' in January.
+  The ICS file for the calendar app still holds all types.
+
 5.5.3
 - leading/trailing spaces are removed from the extra dates file and custom icons folder (on load and on save);
   a leading space made every custom icon URL invalid, so no icon was shown

@@ -673,6 +673,19 @@ Screen {
 		}
 	}
 
+	StandardButton {
+		id: btnBins
+		text: "Welke bakken heb je?"
+		anchors {
+			top: enableCreateICSLabel.bottom
+			topMargin: isNxt ? 20 : 15
+			left: enableCreateICSLabel.left
+		}
+		onClicked: {
+			if (app.wastecollectionBinsScreen) app.wastecollectionBinsScreen.show();
+		}
+	}
+
 	EditTextLabel4421 {
 		id: wasteExtraDatesLabel
 		width: isNxt ? 850 : 680

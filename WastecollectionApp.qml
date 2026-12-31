@@ -68,8 +68,10 @@ App {
 	property url tileUrl : "WastecollectionTile.qml"
 	property WastecollectionConfigurationScreen wastecollectionConfigurationScreen
  	property WastecollectionListDatesScreen wastecollectionListDatesScreen 
+	property WastecollectionBinsScreen wastecollectionBinsScreen
 	property url wastecollectionConfigurationScreenUrl : "WastecollectionConfigurationScreen.qml"
 	property url wastecollectionListDatesScreenUrl : "WastecollectionListDatesScreen.qml"
+	property url wastecollectionBinsScreenUrl : "WastecollectionBinsScreen.qml"
 	property url trayUrl: "WastecollectionTray.qml"
 	property SystrayIcon wastecollectionTray
 
@@ -105,6 +107,8 @@ App {
 	property bool wasteDataRetrieved
 	property variant iconLabelsJson : {}
 	property bool scriptUpdateAvailable : false 
+	property string wasteHiddenKinds : ""		// codes of the waste types which are switched off, for example "2#"
+	property variant wasteKinds : []		// all waste types in the calendar: code, name and next date
 	property variant wasteSettingsJson : {
 		'Afvalverwerker': "",
 		'Postcode': "",
@@ -173,7 +177,8 @@ App {
 			"ThermostaatIcon" : strThermostatMod,
 			"CreateICS" : strCreateICS,
 			"TrayIcon" : strSystray,
-			"ICSUrl" : wasteFullICSUrl
+			"ICSUrl" : wasteFullICSUrl,
+			"VerborgenSoorten" : wasteHiddenKinds
 		};
 
    		var doc2 = new XMLHttpRequest();
@@ -181,10 +186,35 @@ App {
    		doc2.send(JSON.stringify(wasteSettingsJson));
 	}
 
+	function isWasteKindHidden(wasteCode) {
+		return wasteHiddenKinds.indexOf(wasteCode) > -1;
+	}
+
+	// switch a waste type off (hidden) or on, for the tile, the icons and the list at once
+	function setWasteKindHidden(wasteCode, hidden) {
+		var codes = wasteHiddenKinds.split(wasteCode).join("");
+		wasteHiddenKinds = hidden ? codes + wasteCode : codes;
+
+		// save only this setting: other changes on the configuration screen are saved with its button "Opslaan"
+		var settings = {};
+		try {
+			settings = JSON.parse(userSettingsFile.read());
+		} catch (e) {
+			settings = {};
+		}
+		settings["VerborgenSoorten"] = wasteHiddenKinds;
+		var doc2 = new XMLHttpRequest();
+		doc2.open("PUT", "file:///mnt/data/tsc/wastecollection.userSettings.json");
+		doc2.send(JSON.stringify(settings));
+
+		updateWasteIcon("yes");
+	}
+
 	function init() {
 		registry.registerWidget("tile", tileUrl, this, null, {thumbLabel: "Afvalkalender", thumbIcon: thumbnailIcon, thumbCategory: "general", thumbWeight: 30, baseTileWeight: 10, thumbIconVAlignment: "center"});
 		registry.registerWidget("screen", wastecollectionConfigurationScreenUrl, this, "wastecollectionConfigurationScreen");
 		registry.registerWidget("screen", wastecollectionListDatesScreenUrl, this, "wastecollectionListDatesScreen");
+		registry.registerWidget("screen", wastecollectionBinsScreenUrl, this, "wastecollectionBinsScreen");
 		registry.registerWidget("systrayIcon", trayUrl, wastecollectionApp);
 	}
 
@@ -252,6 +282,7 @@ App {
 		if (wasteSettingsJson ['ICSUrl']) wasteFullICSUrl = wasteSettingsJson ['ICSUrl'];
 		if (wasteSettingsJson ['Gemeente']) wasteCity = wasteSettingsJson ['Gemeente'];
 		if (wasteSettingsJson ['Straatnaam']) wasteStreetName = wasteSettingsJson ['Straatnaam'];
+		if (wasteSettingsJson ['VerborgenSoorten']) wasteHiddenKinds = String(wasteSettingsJson ['VerborgenSoorten']);
 
 		readExtraDates();		// read extra dates to be displayed
 		getExtraIconLabels();		// read folder locations for custom icons
@@ -447,7 +478,10 @@ App {
 		var wastefile= new XMLHttpRequest();
 		wastefile.onreadystatechange = function() {
 			if (wastefile.readyState == XMLHttpRequest.DONE) {
-				var response = normalizeWasteDates(wastefile.responseText);
+				var allDates = normalizeWasteDates(wastefile.responseText);
+				updateWasteKinds(allDates, searchStrMidnight);
+				var response = removeHiddenKinds(allDates);
+				if (allKindsHidden()) wastecollectionListDates = "  Al je bakken staan uit (Instellingen, Welke bakken heb je?)";
 				for (i = 0; i < response.length/13; i++) {
 					fileWasteDate = response.slice(i*13,i*13+10);
 
@@ -553,6 +587,40 @@ App {
 		}
 		records.sort();
 		return records.length > 0 ? records.join("\n") + "\n" : "";
+	}
+
+	/// leaves out the waste types which are switched off
+	function removeHiddenKinds(records) {
+		if (wasteHiddenKinds == "") return records;
+		var shown = "";
+		for (var n = 0; n < records.length/13; n++) {
+			if (!isWasteKindHidden(records.charAt(n*13+11))) shown = shown + records.substr(n*13, 13);
+		}
+		return shown;
+	}
+
+	/// makes the list for the screen "Welke bakken heb je?": every waste type from today on, also the ones which are switched off
+	function updateWasteKinds(records, today) {
+		var found = "";
+		var newKinds = [];
+		for (var n = 0; n < records.length/13; n++) {
+			var code = records.charAt(n*13+11);
+			var date = records.substr(n*13, 10);
+			if ((date < today) || (found.indexOf(code) > -1)) continue;
+			found = found + code;
+			var name = wasteTypeFriendlyName(code);
+			newKinds.push({"code": code, "name": (name == "-") ? "Soort " + code : name, "date": date});
+		}
+		newKinds.sort(function(a, b) { return a.name < b.name ? -1 : (a.name > b.name ? 1 : 0); });
+		wasteKinds = newKinds;
+	}
+
+	/// true when there are dates to come, but every type is switched off
+	function allKindsHidden() {
+		for (var n = 0; n < wasteKinds.length; n++) {
+			if (!isWasteKindHidden(wasteKinds[n].code)) return false;
+		}
+		return wasteKinds.length > 0;
 	}
 
 	/// calculates miliseconds till next wasteIconHour from now (local time, so correct on DST change days)
